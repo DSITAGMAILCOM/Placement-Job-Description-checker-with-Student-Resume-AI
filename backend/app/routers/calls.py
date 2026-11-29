@@ -75,7 +75,6 @@ def trigger_calls(
         query = query.filter(
             Match.company_id == payload.company_id,
             Match.fit_score >= payload.min_fit_score,
-            Match.match_status == "PENDING_CALL",
         )
     else:
         raise HTTPException(

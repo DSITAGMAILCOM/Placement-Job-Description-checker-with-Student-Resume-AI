@@ -123,9 +123,9 @@ def build_sarvam_outbound_payload(
 
     initial_bot_message = (
         f"Hello {student_name}, this is PlaceCall AI calling from your Campus Placement Cell. "
-        f"We analyzed your resume against {company_name}'s {role} drive and found a {match.fit_score} percent match, "
+        f"We analyzed your resume against {company_name}'s {role} drive (CTC {ctc}, deadline {deadline}) and found a {match.fit_score} percent match, "
         f"so you can register for this company. {pitch} "
-        "Would you like to hear the job description details or should I send the registration link to your email?"
+        "Would you like to hear more details or receive the registration link on your email?"
     )
 
     payload: dict = {
@@ -139,21 +139,7 @@ def build_sarvam_outbound_payload(
             },
             "agent_variables": {
                 "student_name": student_name,
-                "student_email": match.student.user.email,
-                "student_branch": match.student.branch or "N/A",
-                "student_cgpa": str(float(match.student.cgpa)),
-                "student_skills": ", ".join(str(s) for s in skills_list[:20]),
-                "student_projects": " | ".join(str(p) for p in projects_list[:5]),
                 "company_name": company_name,
-                "role": role,
-                "ctc": ctc,
-                "deadline": deadline,
-                "fit_score": str(match.fit_score),
-                "match_pitch": pitch,
-                "missing_skills": ", ".join(match.missing_skills or []),
-                "registration_url": reg_url,
-                "jd_text": match.company.jd_text[:2500],
-                "other_matched_companies": other_summary or "None",
             },
             "app_overrides": {
                 "initial_bot_message": initial_bot_message,
@@ -186,6 +172,14 @@ def trigger_outbound_sarvam_call(db: Session, match: Match, call_log: CallLog) -
     payload = build_sarvam_outbound_payload(db=db, match=match, call_log_id=call_log.id)
 
     resp = httpx.post(url, headers=_sarvam_headers(), json=payload, timeout=20)
+    if resp.status_code == 422 and "not found in agent variables" in resp.text:
+        # Retry cleanly without optional agent_variables if an agent schema differs
+        retry_payload = dict(payload)
+        retry_app_cfg = dict(payload["app_config"])
+        retry_app_cfg.pop("agent_variables", None)
+        retry_payload["app_config"] = retry_app_cfg
+        resp = httpx.post(url, headers=_sarvam_headers(), json=retry_payload, timeout=20)
+
     if resp.status_code >= 400:
         try:
             err_json = resp.json()
