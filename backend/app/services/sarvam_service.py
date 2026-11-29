@@ -122,11 +122,37 @@ def build_sarvam_outbound_payload(
         f"Your profile and technical skills align well with {company_name}'s {role} opening."
     )
 
+    missing_skills = [str(s).strip() for s in (match.missing_skills or []) if str(s).strip()]
+    if missing_skills:
+        skill_guidance = (
+            f"Before appearing for the {role} assessment and interview, we strongly advise you to brush up on "
+            f"{', '.join(missing_skills)} to strengthen your candidacy for this role."
+        )
+        skill_gaps_text = (
+            f"Recommended skills to brush up on for the {role} role: {', '.join(missing_skills)}. "
+            "Please advise the student professionally to review these competencies before the drive."
+        )
+    else:
+        skill_guidance = (
+            f"To maximize your readiness for the {role} interview process, we recommend brushing up on the core "
+            "technical concepts and problem-solving skills outlined in the job description."
+        )
+        skill_gaps_text = (
+            f"No major skill gaps identified; professionally advise the student to brush up on the core {role} "
+            "technical fundamentals and project depth ahead of the interview."
+        )
+
+    deadline_phrase = (
+        f"a registration deadline of {deadline}"
+        if match.company.deadline
+        else "applications open on the placement portal"
+    )
     initial_bot_message = (
-        f"Hello {student_name}, this is PlaceCall AI calling from your Campus Placement Cell. "
-        f"We analyzed your resume against {company_name}'s {role} drive (CTC {ctc}, deadline {deadline}) and found a {match.fit_score} percent match, "
-        f"so you can register for this company. {pitch} "
-        "Would you like to hear more details or receive the registration link on your email?"
+        f"Good day {student_name}. This is PlaceCall AI calling on behalf of your Campus Placement Cell. "
+        f"We reviewed your resume against {company_name}'s {role} opportunity, offering {ctc} with {deadline_phrase}, "
+        f"and recorded a {match.fit_score} percent alignment with your profile, making you eligible to apply. "
+        f"{pitch} {skill_guidance} "
+        "Would you like me to walk you through the role details or send the registration link to your email?"
     )
 
     payload: dict = {
@@ -145,8 +171,11 @@ def build_sarvam_outbound_payload(
                 "company_name": company_name,
                 "job_role": role,
                 "drive_deadline": deadline,
-                "match_summary": f"Fit Score: {match.fit_score}%. CTC: {ctc}. {pitch} Registration link: {reg_url}",
-                "skill_gaps": ", ".join(match.missing_skills or []) or "None",
+                "match_summary": (
+                    f"Tone: Strictly formal, courteous, and professional Campus Placement Coordinator. "
+                    f"Fit Score: {match.fit_score}%. CTC: {ctc}. {pitch} {skill_guidance} Registration link: {reg_url}"
+                ),
+                "skill_gaps": skill_gaps_text,
             },
             "app_overrides": {
                 "initial_bot_message": initial_bot_message,

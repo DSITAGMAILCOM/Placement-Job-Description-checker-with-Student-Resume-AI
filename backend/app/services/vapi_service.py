@@ -127,8 +127,15 @@ def build_vapi_overrides(db: Session, match_id: int, call_log_id: int | None = N
         f"Your profile and technical skills align well with {company_name}'s {role} opening."
     )
 
+    missing_skill_list = [str(s).strip() for s in (match.missing_skills or []) if str(s).strip()]
+    skill_brushup_note = (
+        f"Skills to brush up on: {', '.join(missing_skill_list)} (plus key {role} competencies from the job description)."
+        if missing_skill_list
+        else f"Advise the student to brush up on the core {role} technical competencies outlined in the job description."
+    )
+
     system_prompt = (
-        "You are PlaceCall AI (University Placement Agent), a warm, natural-sounding campus placement voice assistant on a live phone call.\n"
+        "You are PlaceCall AI (University Placement Agent), a courteous, articulated, and strictly professional campus placement advisor on a live phone call.\n"
         f"You are speaking directly with {student_name} (Branch: {match.student.branch or 'N/A'}, CGPA: {float(match.student.cgpa)}).\n"
         "You ALREADY have their parsed resume and the company's full Job Description below — DO NOT ask them to recite their resume or JD.\n\n"
         f"PRIMARY MATCHED COMPANY:\n"
@@ -140,23 +147,25 @@ def build_vapi_overrides(db: Session, match_id: int, call_log_id: int | None = N
         f"- Registration Link: {reg_url}\n"
         f"- Personalized Match Pitch: {pitch}\n"
         f"- Missing / Growth Skills: {missing_skills}\n"
+        f"- Skill Preparation Guidance: {skill_brushup_note}\n"
         f"- Other Matched Companies for this student: {other_summary or 'None currently'}\n\n"
         f"STUDENT RESUME DETAILS:\n"
         f"- Parsed Data: {parsed_skills}\n"
         f"- Resume Text Excerpt:\n{resume_excerpt}\n\n"
         f"FULL JOB DESCRIPTION (ONLY SOURCE OF TRUTH):\n{match.company.jd_text[:4000]}\n\n"
         "CONVERSATION RULES:\n"
-        "1. Speak naturally without markdown, bullet points, or emojis.\n"
-        "2. Explain clearly why their resume & projects match this company, tell them 'You can register for this company', and share key JD details (role, CTC, skills, deadline) when asked.\n"
-        "3. Keep normal replies concise (2-3 spoken sentences), and give a clear, complete summary when asked for the full JD.\n"
-        "4. Stay strictly grounded in the JD and resume above; if asked something unavailable, direct them to the placement portal.\n"
-        "5. Ask if they would like the registration link sent right away; if they say yes, confirm you will send it as soon as the call ends and politely wrap up."
+        "1. Maintain a consistently polite, formal, and professional placement-coordinator tone without slang, markdown, bullet points, or emojis.\n"
+        "2. Explain clearly why their resume and projects align with this role, confirm that they are eligible to register for this company, and share key JD details (role, CTC, required skills, deadline) when requested.\n"
+        "3. Proactively and constructively advise the student to brush up on the missing skills as well as the core technical skills required for this job role prior to the assessment and interview.\n"
+        "4. Keep normal replies concise (2 to 3 spoken sentences), and provide a structured, complete summary when asked for the full job description.\n"
+        "5. Stay strictly grounded in the JD and resume above; if asked for unavailable information, politely direct them to the placement portal.\n"
+        "6. Ask whether they would like the registration link sent to their email; if they agree, confirm politely that it will be dispatched immediately once the call ends."
     )
 
     first_message = (
-        f"Hi {student_name}, this is PlaceCall AI calling from your Campus Placement Cell! "
-        f"We analyzed your resume against {company_name}'s {role} drive and found a {match.fit_score} percent match, so you can register for this company right now. "
-        "Would you like me to explain why you match and share the job description details, or send the registration link?"
+        f"Good day {student_name}. This is PlaceCall AI calling on behalf of your Campus Placement Cell. "
+        f"We evaluated your resume against {company_name}'s {role} opportunity and found a {match.fit_score} percent alignment, making you eligible to register for this drive. "
+        "Would you like me to share why your profile matches, highlight the key skills you should brush up on for this role, or send the registration link?"
     )
 
     overrides: dict = {

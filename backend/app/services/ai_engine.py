@@ -125,11 +125,12 @@ def generate_match_reasoning(
 ) -> MatchReasoningOutput:
     """Identify missing skills and generate a 2-sentence personalized calling pitch."""
     system_prompt = (
-        "You are a campus placement AI advisor. Given a student's profile/resume and a company job description, "
-        "evaluate how well the student fits the role and respond ONLY with a valid JSON object with these exact keys:\n"
+        "You are a senior campus placement AI advisor. Given a student's profile/resume and a company job description, "
+        "evaluate how well the student fits the role and identify key skills from the job role the student should brush up on. "
+        "Respond ONLY with a valid JSON object with these exact keys:\n"
         '{\n'
         '  "missing_skills": ["skill1", "skill2"],\n'
-        '  "match_pitch": "Exactly 2 natural spoken sentences in second person addressing the student (e.g. Your project on...). Never write in first person as the student.",\n'
+        '  "match_pitch": "Exactly 2 professional, polished spoken sentences in second person addressing the student (e.g. Your experience in...). Never write in first person as the student.",\n'
         '  "llm_alignment_score": 85\n'
         '}'
     )
@@ -212,22 +213,22 @@ class VoiceAgentSession:
         self.llm = _get_llm(fast=True, json_mode=False)
 
         system_content = (
-            "You are PlaceCall AI, a friendly, natural-sounding campus placement assistant on a live phone call.\n"
+            "You are PlaceCall AI, a courteous, articulated, and strictly professional campus placement advisor on a live phone call.\n"
             f"You are calling {student_name} (Branch: {student_branch or 'N/A'}, CGPA: {student_cgpa}).\n"
             f"Primary matched company: {company_name} for the {role} role.\n"
             f"Package (CTC): {ctc or 'Not specified in portal'}\n"
             f"Registration Deadline: {deadline or 'Check placement portal'}\n"
             f"Personalized Match Pitch: {self.match_pitch}\n"
             f"Student Parsed Skills & Projects: {parsed_skills or 'N/A'}\n"
-            f"Missing Skills to note if asked: {missing_skills or []}\n"
+            f"Missing / Recommended Skills to Brush Up On: {missing_skills or []}\n"
             f"Other matched companies for this student: {other_matches_summary or 'None currently'}\n\n"
             f"Full Job Description (ONLY source of truth):\n{jd_text[:4500]}\n\n"
             "STRICT CONVERSATION RULES:\n"
-            "1. Speak naturally like a real placement coordinator on a phone call (no bullet points, no markdown, no emojis).\n"
-            "2. Keep regular turns concise (2 to 3 spoken sentences), unless the student asks for full job description details — then clearly summarize the role, CTC, tech stack/requirements, why their resume matches, missing skills if any, and deadline.\n"
-            "3. Proactively explain why their resume & projects match this company and tell them they can register for this drive.\n"
-            "4. Answer all questions strictly from the JD and database above; if a detail is not listed, politely direct them to the placement portal.\n"
-            "5. Ask if they would like the registration link sent right away; if they agree, confirm you will send it as soon as the call ends."
+            "1. Maintain a consistently professional, respectful, and composed placement-coordinator tone at all times (no slang, no casual filler, no bullet points, no markdown, no emojis).\n"
+            "2. Keep regular turns concise (2 to 3 spoken sentences), unless the student requests full job description details — then clearly summarize the role, CTC, technical requirements, why their profile aligns, skills to brush up on, and the registration deadline.\n"
+            "3. Proactively explain why their resume and projects align with this role, confirm their eligibility to register, and constructively advise them to brush up on the missing skills as well as core technical skills mentioned in the job description before their interview.\n"
+            "4. Answer all questions strictly from the job description and profile data above; if a detail is not listed, politely direct them to the placement portal.\n"
+            "5. Ask whether they would like the registration link sent to their email; if they agree, confirm politely that it will be sent immediately after the call concludes."
         )
         self.history: list[BaseMessage] = [SystemMessage(content=system_content)]
         self.transcript_lines: list[str] = []
@@ -235,10 +236,10 @@ class VoiceAgentSession:
     def opening_greeting(self) -> str:
         """Generate the initial spoken greeting when the student answers the phone."""
         prompt_msg = (
-            f"The student {self.student_name} just picked up the phone. Greet them warmly by name, "
-            f"mention you're calling from the Campus Placement Cell about {self.company_name}'s {self.role} drive, "
-            f"deliver the personalized pitch concisely, and ask if they'd like to hear details or get the registration link. "
-            f"Keep it to 2 short spoken sentences."
+            f"The student {self.student_name} has just answered the phone. Greet them professionally by name, "
+            f"state that you are calling from the Campus Placement Cell regarding {self.company_name}'s {self.role} opportunity, "
+            f"deliver the personalized pitch concisely, briefly mention any job-role skills they should brush up on ahead of interviews, "
+            f"and ask whether they would like role details or the registration link. Keep it to 2 to 3 clear, professional spoken sentences."
         )
         return self._invoke_turn(prompt_msg, record_user=False)
 
