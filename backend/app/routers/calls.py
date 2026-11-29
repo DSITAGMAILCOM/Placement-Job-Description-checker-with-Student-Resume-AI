@@ -12,6 +12,7 @@ from app.schemas.schemas import CallLogOut, CallTriggerRequest, CallTriggerResul
 from app.services.sarvam_service import (
     get_sarvam_preflight_status,
     handle_sarvam_webhook_event,
+    sync_pending_sarvam_calls,
     trigger_outbound_sarvam_call,
 )
 from app.services.vapi_service import (
@@ -243,6 +244,7 @@ def list_call_logs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    sync_pending_sarvam_calls(db)
     query = db.query(CallLog).options(
         joinedload(CallLog.student).joinedload(Student.user),
         joinedload(CallLog.company),

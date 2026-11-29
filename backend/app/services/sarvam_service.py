@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import logging
 
 import httpx
@@ -138,8 +139,14 @@ def build_sarvam_outbound_payload(
                 "agent_phone_number": clean_phone_e164(settings.sarvam_agent_phone_number),
             },
             "agent_variables": {
+                "user_name": student_name,
                 "student_name": student_name,
+                "student_id": str(match.student_id),
                 "company_name": company_name,
+                "job_role": role,
+                "drive_deadline": deadline,
+                "match_summary": f"Fit Score: {match.fit_score}%. CTC: {ctc}. {pitch} Registration link: {reg_url}",
+                "skill_gaps": ", ".join(match.missing_skills or []) or "None",
             },
             "app_overrides": {
                 "initial_bot_message": initial_bot_message,
@@ -253,3 +260,103 @@ def handle_sarvam_webhook_event(db: Session, payload: dict) -> dict:
         "student_outcome": updated.student_outcome,
         "link_sent": updated.link_sent,
     }
+
+
+def sync_pending_sarvam_calls(db: Session) -> int:
+    """
+    Poll Sarvam Analytics Attempts & Transcripts API for any INITIATED call logs
+    so transcripts and outcomes populate even when local ngrok webhooks are offline.
+    """
+    pending = (
+        db.query(CallLog)
+        .filter(
+            CallLog.call_status.in_(["INITIATED", "RINGING", "IN_PROGRESS"]),
+            CallLog.twilio_call_sid.is_not(None),
+        )
+        .all()
+    )
+    if not pending or not (
+        settings.SARVAM_API_KEY
+        and settings.SARVAM_ORG_ID
+        and settings.SARVAM_WORKSPACE_ID
+        and settings.sarvam_app_id
+    ):
+        return 0
+
+    now = datetime.now(timezone.utc)
+    attempts_url = (
+        f"{settings.SARVAM_BASE_URL}/analytics/v1/{settings.SARVAM_ORG_ID}"
+        f"/{settings.SARVAM_WORKSPACE_ID}/{settings.sarvam_app_id}/attempts"
+    )
+    try:
+        resp = httpx.get(
+            attempts_url,
+            headers=_sarvam_headers(),
+            params={
+                "start_datetime": (now - timedelta(hours=24)).isoformat(),
+                "end_datetime": (now + timedelta(minutes=5)).isoformat(),
+                "limit": 50,
+            },
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return 0
+        items = resp.json().get("items") or []
+    except Exception as exc:
+        logger.warning("Sarvam attempts sync failed: %s", exc)
+        return 0
+
+    by_attempt = {str(item.get("attempt_id")): item for item in items if item.get("attempt_id")}
+    synced_count = 0
+
+    for log in pending:
+        item = by_attempt.get(str(log.twilio_call_sid))
+        if not item:
+            continue
+
+        raw_status = str(item.get("connectivity_status") or "").lower()
+        status_map = {
+            "connected": "COMPLETED",
+            "no_answer": "NO_ANSWER",
+            "busy": "NO_ANSWER",
+            "failed": "FAILED",
+        }
+        mapped_status = status_map.get(raw_status)
+        if not mapped_status:
+            continue
+
+        lines: list[str] = []
+        interaction_id = item.get("interaction_id")
+        if interaction_id:
+            try:
+                t_url = (
+                    f"{settings.SARVAM_BASE_URL}/analytics/v1/{settings.SARVAM_ORG_ID}"
+                    f"/{settings.SARVAM_WORKSPACE_ID}/{settings.sarvam_app_id}/transcripts/{interaction_id}"
+                )
+                t_resp = httpx.get(t_url, headers=_sarvam_headers(), timeout=10)
+                if t_resp.status_code == 200:
+                    for msg in t_resp.json().get("messages") or []:
+                        role_label = "AI" if msg.get("role") == "assistant" else "Student"
+                        content = str(msg.get("content") or "").strip()
+                        if content:
+                            lines.append(f"{role_label}: {content}")
+            except Exception as exc:
+                logger.warning("Failed to fetch Sarvam transcript %s: %s", interaction_id, exc)
+
+        failure_reason = item.get("failure_reason")
+        if failure_reason and failure_reason != "NO_FAILURE_REASON":
+            lines.append(f"System Note: {failure_reason}")
+
+        duration_raw = item.get("duration_in_seconds")
+        duration_sec = int(round(float(duration_raw))) if duration_raw is not None else None
+
+        finalize_call_log(
+            db=db,
+            call_log=log,
+            transcript="\n".join(lines),
+            call_status=mapped_status,
+            duration_sec=duration_sec,
+        )
+        synced_count += 1
+
+    return synced_count
