@@ -9,16 +9,19 @@ from app.core.security import get_current_user, require_admin
 from app.db.models import CallLog, Match, Student, User
 from app.db.session import get_db
 from app.schemas.schemas import CallLogOut, CallTriggerRequest, CallTriggerResult
+from app.services.sarvam_service import (
+    get_sarvam_preflight_status,
+    handle_sarvam_webhook_event,
+    trigger_outbound_sarvam_call,
+)
 from app.services.vapi_service import (
     build_vapi_overrides,
     finalize_call_log,
-    get_vapi_preflight_status,
     handle_vapi_webhook_event,
-    trigger_outbound_vapi_call,
 )
 
 logger = logging.getLogger(__name__)
-router = APIRouter(tags=["Outbound Calling & Vapi"])
+router = APIRouter(tags=["Outbound Calling & Sarvam Voice AI"])
 
 
 class WebCallCompleteRequest(BaseModel):
@@ -47,8 +50,8 @@ def _serialize_call_log(c: CallLog) -> CallLogOut:
 
 @router.get("/calls/preflight")
 def calls_preflight(_: User = Depends(require_admin)):
-    """Return Vapi readiness diagnostics for the Admin UI."""
-    return get_vapi_preflight_status()
+    """Return Sarvam Voice Agents readiness diagnostics for the Admin UI."""
+    return get_sarvam_preflight_status()
 
 
 @router.post("/calls/trigger", response_model=list[CallTriggerResult])
@@ -57,6 +60,7 @@ def trigger_calls(
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
+    """Trigger real outbound Indian PSTN calls via Sarvam Voice Agents (Samvaad)."""
     query = db.query(Match).options(
         joinedload(Match.student).joinedload(Student.user),
         joinedload(Match.resume),
@@ -76,7 +80,7 @@ def trigger_calls(
     else:
         raise HTTPException(
             status_code=400,
-            detail="Provide match_id, match_ids, or company_id to trigger outbound Vapi calls.",
+            detail="Provide match_id, match_ids, or company_id to trigger outbound Sarvam calls.",
         )
 
     matches = query.all()
@@ -108,8 +112,8 @@ def trigger_calls(
         db.flush()
 
         try:
-            vapi_call_id = trigger_outbound_vapi_call(db=db, match=match, call_log=call_log)
-            call_log.twilio_call_sid = vapi_call_id
+            attempt_id = trigger_outbound_sarvam_call(db=db, match=match, call_log=call_log)
+            call_log.twilio_call_sid = attempt_id
             match.match_status = "CALLED"
             db.commit()
             results.append(
@@ -118,7 +122,7 @@ def trigger_calls(
                     student_name=match.student.user.name,
                     phone=match.student.phone,
                     status="INITIATED",
-                    twilio_call_sid=vapi_call_id,
+                    twilio_call_sid=attempt_id,
                 )
             )
         except Exception as exc:
@@ -137,6 +141,13 @@ def trigger_calls(
     return results
 
 
+@router.post("/sarvam/webhook")
+async def sarvam_webhook(request: Request, db: Session = Depends(get_db)):
+    """Receive Sarvam Instant Outbound post-call webhook payload."""
+    payload = await request.json()
+    return handle_sarvam_webhook_event(db=db, payload=payload)
+
+
 @router.get("/vapi/web-config/{match_id}")
 def get_vapi_web_call_config(
     match_id: int,
@@ -144,6 +155,9 @@ def get_vapi_web_call_config(
     db: Session = Depends(get_db),
 ):
     """Create a CallLog and return Vapi Web SDK config with injected Resume + JD overrides."""
+    if not settings.VAPI_PUBLIC_KEY or not settings.VAPI_ASSISTANT_ID:
+        raise HTTPException(status_code=400, detail="Vapi Web Call keys are not configured.")
+
     match = (
         db.query(Match)
         .options(joinedload(Match.student))

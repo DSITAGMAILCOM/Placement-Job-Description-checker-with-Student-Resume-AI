@@ -34,23 +34,35 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str | None = None
     EMBEDDING_MODEL_NAME: str = "all-MiniLM-L6-v2"
 
-    # Vapi Voice AI (Primary Telephony + Web Calls)
-    VAPI_API_KEY: str
-    VAPI_PUBLIC_KEY: str
-    VAPI_PHONE_NUMBER_ID: str
+    # Sarvam Voice Agents (Samvaad — Primary Indian PSTN Calling)
+    SARVAM_BASE_URL: str = "https://apps.sarvam.ai/api"
+    SARVAM_API_KEY: str | None = None
+    SARVAM_ORG_ID: str | None = None
+    SARVAM_WORKSPACE_ID: str | None = None
+    CONNECTION_ID: str | None = None
+    AGENT_PHONE_NUMBER: str | None = None
+    APP_ID: str | None = None
+    APP_VERSION: int = 1
+    SARVAM_CONNECTION_ID: str | None = None
+    SARVAM_AGENT_PHONE_NUMBER: str | None = None
+    SARVAM_APP_ID: str | None = None
+    SARVAM_APP_VERSION: int | None = None
+    SARVAM_DEFAULT_LANGUAGE: str = "English"
+
+    # Optional Vapi Voice AI (Browser Web Calls)
+    VAPI_API_KEY: str | None = None
+    VAPI_PUBLIC_KEY: str | None = None
+    VAPI_PHONE_NUMBER_ID: str | None = None
     VAPI_PHONE_NUMBER: str | None = None
-    VAPI_ASSISTANT_ID: str
+    VAPI_ASSISTANT_ID: str | None = None
     VAPI_BASE_URL: str = "https://api.vapi.ai"
 
-    # Optional Twilio (kept optional for legacy/WhatsApp sandbox)
+    # Optional Twilio (WhatsApp Sandbox if configured)
     TWILIO_ACCOUNT_SID: str | None = None
     TWILIO_AUTH_TOKEN: str | None = None
     TWILIO_PHONE_NUMBER: str | None = None
     PHONE_NUMBER: str | None = None
-    TWILIO_VOICE_MODE: str = Field(
-        default="gather",
-        description="Legacy Twilio mode if used.",
-    )
+    TWILIO_VOICE_MODE: str = Field(default="gather", description="Legacy Twilio mode if used.")
     TWILIO_WHATSAPP_FROM: str | None = None
     VALIDATE_TWILIO_SIGNATURE: bool = False
 
@@ -61,6 +73,22 @@ class Settings(BaseSettings):
 
     # Matching
     DEFAULT_FIT_THRESHOLD: int = 70
+
+    @property
+    def sarvam_connection_id(self) -> str | None:
+        return self.SARVAM_CONNECTION_ID or self.CONNECTION_ID
+
+    @property
+    def sarvam_agent_phone_number(self) -> str | None:
+        return self.SARVAM_AGENT_PHONE_NUMBER or self.AGENT_PHONE_NUMBER
+
+    @property
+    def sarvam_app_id(self) -> str | None:
+        return self.SARVAM_APP_ID or self.APP_ID
+
+    @property
+    def sarvam_app_version(self) -> int:
+        return self.SARVAM_APP_VERSION if self.SARVAM_APP_VERSION is not None else self.APP_VERSION
 
     @field_validator("DATABASE_URL")
     @classmethod

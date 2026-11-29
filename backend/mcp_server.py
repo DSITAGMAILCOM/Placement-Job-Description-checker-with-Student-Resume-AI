@@ -13,6 +13,7 @@ from app.db.models import CallLog, Company, Match, Student
 from app.db.session import SessionLocal
 from app.services.matching_service import run_hybrid_matching
 from app.services.notification_service import send_match_details_email
+from app.services.sarvam_service import trigger_outbound_sarvam_call
 from app.services.vapi_service import trigger_outbound_vapi_call
 
 mcp = MCPServer(
@@ -203,6 +204,66 @@ def send_match_email(match_id: int) -> dict:
             "status": "SENT" if ok else "FAILED",
             "error": err,
         }
+    finally:
+        db.close()
+
+
+@mcp.tool()
+def trigger_sarvam_phone_call(match_id: int) -> dict:
+    """Place an outbound Indian PSTN phone call via Sarvam Voice Agents with student resume & JD context."""
+    db = SessionLocal()
+    try:
+        m = (
+            db.query(Match)
+            .options(
+                joinedload(Match.student).joinedload(Student.user),
+                joinedload(Match.resume),
+                joinedload(Match.company),
+            )
+            .filter(Match.id == match_id)
+            .first()
+        )
+        if not m:
+            return {"status": "ERROR", "error": f"Match {match_id} not found"}
+        if not m.student.call_consent:
+            return {
+                "match_id": m.id,
+                "status": "SKIPPED_NO_CONSENT",
+                "error": "Student has not opted in to automated calls.",
+            }
+
+        call_log = CallLog(
+            match_id=m.id,
+            student_id=m.student_id,
+            company_id=m.company_id,
+            call_status="INITIATED",
+            student_outcome="UNKNOWN",
+        )
+        db.add(call_log)
+        db.flush()
+
+        try:
+            attempt_id = trigger_outbound_sarvam_call(db=db, match=m, call_log=call_log)
+            call_log.twilio_call_sid = attempt_id
+            m.match_status = "CALLED"
+            db.commit()
+            return {
+                "match_id": m.id,
+                "student_name": m.student.user.name,
+                "phone": m.student.phone,
+                "status": "INITIATED",
+                "attempt_id": attempt_id,
+            }
+        except Exception as exc:
+            call_log.call_status = "FAILED"
+            db.commit()
+            return {
+                "match_id": m.id,
+                "student_name": m.student.user.name,
+                "phone": m.student.phone,
+                "status": "FAILED",
+                "error": str(exc),
+            }
     finally:
         db.close()
 
