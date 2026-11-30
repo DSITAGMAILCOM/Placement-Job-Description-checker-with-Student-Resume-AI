@@ -156,6 +156,47 @@ def build_sarvam_outbound_payload(
         "Would you like me to walk you through the role details or send the registration link to your email?"
     )
 
+    if str(settings.sarvam_app_id or "").startswith("Conversatio-"):
+        skills_str = ", ".join(str(s) for s in (skills_list or [])) or "See resume"
+        projects_str = "; ".join(str(p) for p in (projects_list or [])[:4]) or "See resume"
+        jd_excerpt = (match.company.jd_text or "").strip().replace("\n", " ")[:1800]
+        agent_variables = {
+            "user_name": student_name,
+            "student_id": str(match.student_id),
+            "company_name": company_name,
+            "job_role": role,
+            "match_percentage": f"{match.fit_score}%",
+            "package_details": (
+                f"CTC: {ctc}. Deadline: {deadline}. Registration Link: {reg_url}."
+                + (f" Other matches: {other_summary}." if other_summary else "")
+            ),
+            "resume_summary": (
+                f"Branch: {match.student.branch or 'N/A'}, CGPA: {float(match.student.cgpa)}. "
+                f"Skills: {skills_str}. Key projects: {projects_str}. "
+                f"Why you match: {pitch} {skill_guidance}"
+            ),
+            "job_description_summary": (
+                f"Tone: Strictly formal, courteous, and professional Campus Placement Coordinator. "
+                f"{skill_gaps_text} Role overview: {jd_excerpt}"
+            ),
+            "call_summary": "",
+            "disposition": "",
+        }
+    else:
+        agent_variables = {
+            "user_name": student_name,
+            "student_name": student_name,
+            "student_id": str(match.student_id),
+            "company_name": company_name,
+            "job_role": role,
+            "drive_deadline": deadline,
+            "match_summary": (
+                f"Tone: Strictly formal, courteous, and professional Campus Placement Coordinator. "
+                f"Fit Score: {match.fit_score}%. CTC: {ctc}. {pitch} {skill_guidance} Registration link: {reg_url}"
+            ),
+            "skill_gaps": skill_gaps_text,
+        }
+
     payload: dict = {
         "app_config": {
             "app_id": settings.sarvam_app_id,
@@ -165,19 +206,7 @@ def build_sarvam_outbound_payload(
                 "connection_id": settings.sarvam_connection_id,
                 "agent_phone_number": clean_phone_e164(settings.sarvam_agent_phone_number),
             },
-            "agent_variables": {
-                "user_name": student_name,
-                "student_name": student_name,
-                "student_id": str(match.student_id),
-                "company_name": company_name,
-                "job_role": role,
-                "drive_deadline": deadline,
-                "match_summary": (
-                    f"Tone: Strictly formal, courteous, and professional Campus Placement Coordinator. "
-                    f"Fit Score: {match.fit_score}%. CTC: {ctc}. {pitch} {skill_guidance} Registration link: {reg_url}"
-                ),
-                "skill_gaps": skill_gaps_text,
-            },
+            "agent_variables": agent_variables,
             "app_overrides": {
                 "initial_bot_message": initial_bot_message,
                 "initial_language_name": settings.SARVAM_DEFAULT_LANGUAGE,
