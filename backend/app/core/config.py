@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # Sarvam Voice Agents (Samvaad — Primary Indian PSTN Calling)
     SARVAM_BASE_URL: str = "https://apps.sarvam.ai/api"
     SARVAM_API_KEY: str | None = None
+    SAMVAAD_API_KEY: str | None = None
     SARVAM_ORG_ID: str | None = None
     SARVAM_WORKSPACE_ID: str | None = None
     CONNECTION_ID: str | None = None
@@ -73,6 +74,10 @@ class Settings(BaseSettings):
 
     # Matching
     DEFAULT_FIT_THRESHOLD: int = 70
+
+    @property
+    def sarvam_voice_api_key(self) -> str | None:
+        return self.SAMVAAD_API_KEY or self.SARVAM_API_KEY
 
     @property
     def sarvam_connection_id(self) -> str | None:

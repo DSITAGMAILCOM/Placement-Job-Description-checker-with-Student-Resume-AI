@@ -12,10 +12,11 @@ logger = logging.getLogger(__name__)
 
 
 def _sarvam_headers() -> dict[str, str]:
-    if not settings.SARVAM_API_KEY:
-        raise ValueError("SARVAM_API_KEY is not configured.")
+    api_key = settings.sarvam_voice_api_key
+    if not api_key:
+        raise ValueError("SAMVAAD_API_KEY (or SARVAM_API_KEY) is not configured.")
     return {
-        "X-API-Key": settings.SARVAM_API_KEY,
+        "X-API-Key": api_key,
         "Content-Type": "application/json",
     }
 
@@ -24,8 +25,8 @@ def get_sarvam_preflight_status() -> dict:
     """Inspect Sarvam Voice Agents configuration and deployment readiness."""
     issues: list[str] = []
     missing = []
-    if not settings.SARVAM_API_KEY:
-        missing.append("SARVAM_API_KEY")
+    if not settings.sarvam_voice_api_key:
+        missing.append("SAMVAAD_API_KEY")
     if not settings.SARVAM_ORG_ID:
         missing.append("SARVAM_ORG_ID")
     if not settings.SARVAM_WORKSPACE_ID:
@@ -41,7 +42,7 @@ def get_sarvam_preflight_status() -> dict:
         issues.append(f"Missing Sarvam configuration in .env: {', '.join(missing)}")
 
     deployments_count = 0
-    if settings.SARVAM_API_KEY and settings.SARVAM_ORG_ID and settings.SARVAM_WORKSPACE_ID:
+    if settings.sarvam_voice_api_key and settings.SARVAM_ORG_ID and settings.SARVAM_WORKSPACE_ID:
         try:
             url = (
                 f"{settings.SARVAM_BASE_URL}/app-authoring/v1/orgs/{settings.SARVAM_ORG_ID}"
@@ -311,7 +312,7 @@ def sync_pending_sarvam_calls(db: Session) -> int:
         .all()
     )
     if not pending or not (
-        settings.SARVAM_API_KEY
+        settings.sarvam_voice_api_key
         and settings.SARVAM_ORG_ID
         and settings.SARVAM_WORKSPACE_ID
         and settings.sarvam_app_id
