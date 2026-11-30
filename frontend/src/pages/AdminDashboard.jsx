@@ -202,7 +202,13 @@ export default function AdminDashboard() {
         )}
 
         {bannerMsg && (
-          <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-900">
+          <div
+            className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+              /fail|error|insufficient|skipped/i.test(bannerMsg)
+                ? 'border-rose-200 bg-rose-50 text-rose-900'
+                : 'border-indigo-200 bg-indigo-50 text-indigo-900'
+            }`}
+          >
             {bannerMsg}
           </div>
         )}

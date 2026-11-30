@@ -219,7 +219,13 @@ def trigger_outbound_sarvam_call(db: Session, match: Match, call_log: CallLog) -
     if resp.status_code >= 400:
         try:
             err_json = resp.json()
-            err_msg = err_json.get("detail") or err_json.get("message") or str(err_json)
+            err_obj = err_json.get("error") if isinstance(err_json.get("error"), dict) else {}
+            details = err_obj.get("data", {}).get("details") if isinstance(err_obj.get("data"), dict) else None
+            base_msg = err_json.get("detail") or err_json.get("message") or err_obj.get("message")
+            if base_msg and details:
+                err_msg = f"{base_msg} — {details}"
+            else:
+                err_msg = details or base_msg or str(err_json)
         except Exception:
             err_msg = resp.text
         raise ValueError(f"Sarvam outbound error ({resp.status_code}): {err_msg}")
